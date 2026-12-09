@@ -2,7 +2,7 @@
 
 ## 当前交接点
 
-- **2026-12-09 返回修改文稿待发布**　用户确认0048已执行。修复前端RPC PromiseLike类型并确保重开后显示最后确认正文，正在验证和部署。
+- **2026-12-09 返回修改文稿已发布**　80b01da已推送，Vercel success，生产页200并检出reopen_confirmed_rewrite入口。0048接口实测存在且所有权拒绝校验生效。Web类型检查通过，真实已完成任务重开操作未代用户执行。
 
 - **2026-11-30 二次发布配音继承迁移**　用户确认0047已执行。当前8d30bc02已只读核验tts_source=external、tts等待上传。数据库直连仍OperationalError，函数定义未独立读取核验，后续新建二次任务时验收继承结果。无需Web部署。
 
@@ -76,12 +76,19 @@ Next.js 工作台和轻量 API 在 Vercel，Supabase 管理账号、任务、阶
 
 ## 最近变更与接手位置
 
+### 2026-12-09 · 成稿重开后旧稿覆盖 · 修复中
+
+- 根因：rewrite在input_mode=ready_script时提前走materialize，后者只读取初次ready_script_text，忽略重新确认的final_text。修正为rewrite有确认选择时优先final_text，并同步本节点ready_script_text。普通二创分支不受影响。
+- 另一个覆盖点在rewrite.run：原代码只把ingest.params交给materialize，完全丢弃rewrite.params。现合并初次配置和最新rewrite参数，并显式传kind=rewrite。5项成稿回归通过，新增“重跑传入最新确认稿”的断言。
+- 生产有e37aa939配音处理中，未中断。已触发分镜模块mtime重载信号，常驻main在当前阶段结束后由守护程序加载新源码。新连接环境查询前两任务返回空，未冒然修改任务。修复代码待提交推送，Worker重载待核验。
+
 ### 2026-12-09 · 已确认稿返回修改 · 进行中
 
 - fba1e2c2为导入成稿，配音因原确认稿错误而不匹配。增加0048重开确认稿RPC及已完成稿件操作入口。当前任务需写入用户提供的新稿并返回审阅。原稿与外部配音历史需保留。
 - 两条任务fba1e2c2、332b53c9已写入用户提供新稿（仅去Markdown加粗），原产物路径保存在previous_rewrite_ref，rewrite=needs_review，候选各一份；tts清除当前录音绑定并保持pending，历史配音记录未删。稿件分别969、1193字符。没有直接批准新稿或重新启动生图；确认后需选择匹配音频。
 - 0048迁移及RewriteDetail“返回修改文稿”入口已编写，数据库实际执行结果和Web发布待核实。当前任务通过受控后台修正已恢复，通用按钮尚未发布。
 - 0048本机执行被数据库OperationalError阻断，需要用户在SQL Editor执行后再部署按钮。迁移会对任务及阶段加锁，处理中拒绝重开，保留历史产物并重置受影响下游。Web类型检查运行中（session77431），未提交/推送本次功能。
+- 12月9日用户确认0048执行并授权发布。修复PromiseLike.finally类型错误，重开编辑优先填入最后确认正文；Web TypeScript通过。80b01da推送并Vercel success，生产页HTTP200及JS中RPC入口已核验。用不存在阶段编号验证RPC所有权拒绝，证明函数已在新库可用；未实际重开用户已完成任务，交互验收待使用。
 
 ### 2026-11-30 · 文案提取清洗二创统一复用Skill · 已交付
 

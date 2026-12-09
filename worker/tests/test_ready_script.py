@@ -27,14 +27,17 @@ class ReadyScriptTests(unittest.TestCase):
 
     def test_rerunning_confirmed_script_never_calls_rewrite_model(self):
         stage = {'id': 'rewrite-stage', 'task_id': 'example', 'params': {'input_mode': 'ready_script'}}
+        revised = {'input_mode': 'ready_script', 'final_text': '用户新提交的正确稿件' * 8, 'chosen_index': 0}
         ingest_query = SimpleNamespace(data={'params': {'input_mode': 'ready_script', 'ready_script_text': '确认文案' * 8}})
         chain = MagicMock()
         chain.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = ingest_query
-        with patch('stages.rewrite.db.retry', return_value=SimpleNamespace(data={'params': {'input_mode': 'ready_script'}})), \
+        with patch('stages.rewrite.db.retry', return_value=SimpleNamespace(data={'params': revised})), \
              patch('stages.rewrite.db.get_client', return_value=chain), \
              patch('ready_script.materialize', return_value='example/rewrite/imported.json') as materialize:
             self.assertEqual(('done', 'example/rewrite/imported.json'), rewrite.run(stage))
         materialize.assert_called_once()
+        self.assertEqual(revised['final_text'], materialize.call_args.args[0]['params']['final_text'])
+        self.assertEqual('rewrite', materialize.call_args.args[0]['kind'])
 
     def test_adapter_marks_only_skipped_stages_and_publishes_final_text(self):
         text = '这是一份完整确认稿，第一段保持原有表述。\n\n第二段继续说明画面与配音要使用同一份文案。'

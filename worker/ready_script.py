@@ -24,7 +24,10 @@ def materialize(stage: dict) -> str:
     task_id = stage['task_id']
     context = db.get_task_prompt_context(task_id)
     category = str(context.get('content_category') or 'health')
-    payload = build_payload((stage.get('params') or {}).get('ready_script_text'), category)
+    params = stage.get('params') or {}
+    # A confirmed edit supersedes the original import when rewrite runs again.
+    confirmed = params.get('final_text') if stage.get('kind') == 'rewrite' and params.get('chosen_index') is not None else None
+    payload = build_payload(confirmed or params.get('ready_script_text'), category)
     text = payload['final_text']
     path = f"{task_id}/rewrite/imported-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]}.json"
     storage.upload_bytes(path, json.dumps(payload, ensure_ascii=False).encode('utf-8'), 'application/json')
@@ -40,7 +43,7 @@ def materialize(stage: dict) -> str:
             raise ValueError(f'成稿导入缺少 {kind} 节点')
         params = {**(result.get('params') or {}), 'input_mode': 'ready_script'}
         if kind == 'rewrite':
-            params.update({'final_text': text, 'chosen_index': 0})
+            params.update({'final_text': text, 'chosen_index': 0, 'ready_script_text': text})
         else:
             params.update({'skipped': True, 'reason': '已直接导入确认成稿'})
         patch = {'status': 'done', 'params': params, 'error': None,
