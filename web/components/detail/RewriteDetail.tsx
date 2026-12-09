@@ -91,6 +91,7 @@ export function RewriteDetail({ stage, task, taskId, onRerun }: DetailCommon) {
         setData(d);
         setLoadedOutput(output);
         const initial = [...(d.candidates || [])];
+        if (d.final_text && d.chosen != null) initial[d.chosen] = d.final_text;
         if (d.manual_draft && initial[d.manual_draft.index] != null) initial[d.manual_draft.index] = d.manual_draft.text;
         setDrafts(initial);
         if (d.chosen != null) setSelected(d.chosen);
@@ -169,6 +170,15 @@ export function RewriteDetail({ stage, task, taskId, onRerun }: DetailCommon) {
     <TextBtn variant="primary" onClick={confirm} disabled={busy || selected == null || !stage.output_ref || stage.output_ref !== loadedOutput}>
       {busy ? "提交中…" : "确认改写稿与封面 →"}
     </TextBtn>
+  ) : isDone ? (
+    <TextBtn disabled={busy} onClick={() => {
+      if (!window.confirm('返回修改文稿后需要重新提交匹配的配音，并重新检查下游画面。是否继续？')) return;
+      setBusy(true);
+      void Promise.resolve(supabase.rpc('reopen_confirmed_rewrite', { p_stage_id: stage!.id }))
+        .then(({ error }) => { if (error) setErr(error.message); })
+        .catch(() => setErr('返回修改失败，请刷新后重试'))
+        .finally(() => setBusy(false));
+    }}>返回修改文稿</TextBtn>
   ) : undefined;
 
   return (
