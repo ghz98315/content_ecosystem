@@ -81,6 +81,7 @@ Next.js 工作台和轻量 API 在 Vercel，Supabase 管理账号、任务、阶
 - 根因：rewrite在input_mode=ready_script时提前走materialize，后者只读取初次ready_script_text，忽略重新确认的final_text。修正为rewrite有确认选择时优先final_text，并同步本节点ready_script_text。普通二创分支不受影响。
 - 另一个覆盖点在rewrite.run：原代码只把ingest.params交给materialize，完全丢弃rewrite.params。现合并初次配置和最新rewrite参数，并显式传kind=rewrite。5项成稿回归通过，新增“重跑传入最新确认稿”的断言。
 - 生产有e37aa939配音处理中，未中断。已触发分镜模块mtime重载信号，常驻main在当前阶段结束后由守护程序加载新源码。新连接环境查询前两任务返回空，未冒然修改任务。修复代码待提交推送，Worker重载待核验。
+- 24c4aea已推送，5项测试通过，并额外把materialize测试改为“旧ready_script_text与新final_text不同”验证最终产物确实为新稿。常驻Worker已记录当前配音完成后自动退出，等待守护程序重载。没有对当前环境不存在的历史任务执行重跑。
 
 ### 2026-12-09 · 已确认稿返回修改 · 进行中
 

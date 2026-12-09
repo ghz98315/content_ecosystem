@@ -66,7 +66,9 @@ class ReadyScriptTests(unittest.TestCase):
              patch('ready_script.db.get_client', return_value=client), \
              patch('ready_script.storage.upload_bytes') as upload, \
              patch('ready_script.storage.add_artifact'):
-            path = materialize({'task_id': 'test-task', 'params': {'ready_script_text': text}})
+            path = materialize({'task_id': 'test-task', 'kind': 'rewrite',
+                                'params': {'ready_script_text': '这是创建时的旧稿，之后已被用户替换。' * 3,
+                                           'final_text': text, 'chosen_index': 0}})
         payload = __import__('json').loads(upload.call_args.args[1])
         self.assertEqual(text, payload['final_text'])
         self.assertTrue(updates['transcribe']['params']['skipped'])
