@@ -73,7 +73,7 @@ export function IngestDetail({ stage, taskId, task, onRerun, onApprove }: Detail
   return (
     <DetailShell title="采集" stage={stage} onRerun={onRerun}>
       {isWechatChannels && <p style={{fontSize:13,color:'var(--text-secondary)',marginBottom:18}}>视频号支持自动解析与采集。登录态失效或内容不可读取时，请按节点提示更新元宝登录态并重跑采集，也可上传视频或音频继续。<br />{meta?.resolver==='wechat_channels_yuanbao'?'本次已通过元宝登录态自动采集；互动数保留平台展示口径，暂无热门评论数据。':''}</p>}
-      {isWechatChannels && stage?.status === "needs_review" && <section style={{ marginBottom: 24 }}><Label>视频号上传兜底</Label><p style={{ margin: "0 0 10px", color: "var(--text-secondary)", fontSize: 13 }}>自动采集未完成。确认拥有内容使用授权后，也可上传视频或音频继续。</p><ManualUpload taskId={taskId} stage={stage} /></section>}
+      {(isWechatChannels || task.source_platform === 'manual') && (stage?.status === "needs_review" || stage?.status === "failed") && <section style={{ marginBottom: 24 }}><Label>上传视频／音频继续</Label><p style={{ margin: "0 0 10px", color: "var(--text-secondary)", fontSize: 13 }}>自动采集未完成。确认拥有内容使用授权后，也可上传视频或音频继续。</p><ManualUpload taskId={taskId} stage={stage} /></section>}
       {/* 视频信息 */}
       <section style={{ marginBottom: 24 }}>
         <Label>视频信息</Label>

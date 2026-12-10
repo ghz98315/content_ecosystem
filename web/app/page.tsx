@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { useAnonAuth } from "@/lib/useAnonAuth";
 import { STATUS_COLOR, Task } from "@/lib/types";
 import { AppShell } from "@/components/AppShell";
+import { uploadLocalTaskMedia } from "@/lib/uploadLocalTaskMedia";
 
 const STATUS_LABEL: Record<string, string> = { pending: "待处理", processing: "处理中", done: "已完成", failed: "失败", needs_review: "待确认", cancelled: "已取消" };
 const FILTERS = [{ id: "all", label: "全部" }, { id: "processing", label: "处理中" }, { id: "needs_review", label: "待确认" }, { id: "done", label: "已完成" }, { id: "failed", label: "失败" }];
@@ -18,7 +19,9 @@ export default function HomePage() {
   const { userId, error: authError } = useAnonAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [url, setUrl] = useState("");
-  const [inputMode, setInputMode] = useState<'link' | 'ready_script'>('link');
+  const [inputMode, setInputMode] = useState<'link' | 'ready_script' | 'local_media'>('link');
+  const [localMedia, setLocalMedia] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [scriptTitle, setScriptTitle] = useState('');
   const [readyScript, setReadyScript] = useState('');
   const [query, setQuery] = useState("");
@@ -64,7 +67,10 @@ export default function HomePage() {
   const openForm = () => { setShowForm(true); setTimeout(() => inputRef.current?.focus(), 80); };
   const createTask = async () => {
     const script = readyScript.trim();
-    if (!userId || creating || (inputMode === 'link' ? !url.trim() : script.length < 20 || script.length > 30000)) return;
+    if (!userId || creating || (inputMode === 'link' ? !url.trim() : inputMode === 'local_media' ? !localMedia : script.length < 20 || script.length > 30000)) return;
+    if (inputMode === 'local_media' && localMedia && (!localMedia.size || localMedia.size > 500 * 1024 * 1024)) {
+      setMsg({text:'请选择非空且不超过500MB的视频或音频',ok:false}); return;
+    }
     setCreating(true); setMsg(null);
     let voice={id:null as string|null,provider:'edge',model:'edge-tts',voice_id:'zh-CN-XiaoxiaoNeural',display_name:'晓晓 · edge-tts'};
     if(ttsSource==='automatic'){
@@ -77,8 +83,8 @@ export default function HomePage() {
     const { data: createdTask, error } = await supabase.from("tasks").insert({
       owner: userId,
       source_url: inputMode === 'link' ? url.trim() : null,
-      source_platform: inputMode === 'ready_script' ? 'manual' : /weixin\.qq\.com|channels\.weixin\.qq\.com/i.test(url) ? "wechat_channels" : "douyin",
-      title: inputMode === 'ready_script' ? (scriptTitle.trim() || script.split(/[。！？\n]/)[0].slice(0, 36) || '已导入成稿') : null,
+      source_platform: inputMode !== 'link' ? 'manual' : /weixin\.qq\.com|channels\.weixin\.qq\.com/i.test(url) ? "wechat_channels" : "douyin",
+      title: inputMode === 'local_media' ? (scriptTitle.trim() || localMedia!.name) : inputMode === 'ready_script' ? (scriptTitle.trim() || script.split(/[。！？\n]/)[0].slice(0, 36) || '已导入成稿') : null,
       bgm_path: defaultPreset?.path || null,
       bgm_volume:DEFAULT_BGM_VOLUME,
       bgm_authorization_confirmed: Boolean(defaultPreset),
@@ -94,6 +100,9 @@ export default function HomePage() {
     }).select("id").single();
     if (!error && createdTask?.id) {
       try {
+        if (inputMode === 'local_media' && localMedia) {
+          await uploadLocalTaskMedia(createdTask.id, localMedia, scriptTitle.trim() || localMedia.name, setUploadProgress);
+        }
         if (inputMode === 'ready_script') {
           const saved = await supabase.from('stages').update({ params: { input_mode: 'ready_script', ready_script_text: script } })
             .eq('task_id', createdTask.id).eq('kind', 'ingest').select('id');
@@ -109,7 +118,7 @@ export default function HomePage() {
     }
     setCreating(false);
     if (error) setMsg({ text: `创建失败：${error.message}`, ok: false });
-    else { setUrl(""); setReadyScript(''); setScriptTitle(''); setShowForm(false); setMsg({ text: inputMode === 'ready_script' ? '成稿已提交，正在进入配音与画面流程' : '任务已创建，正在进入采集阶段', ok: true }); load(); setTimeout(() => setMsg(null), 3500); }
+    else { setUrl(""); setReadyScript(''); setLocalMedia(null); setUploadProgress(''); setScriptTitle(''); setShowForm(false); setMsg({ text: inputMode === 'local_media' ? '上传成功，正在提取逐字稿并继续清洗和二创' : inputMode === 'ready_script' ? '成稿已提交，正在进入配音与画面流程' : '任务已创建，正在进入采集阶段', ok: true }); load(); setTimeout(() => setMsg(null), 3500); }
   };
 
   if (!userId && !authError) return <AppShell><div className="page-loading"><div className="skeleton loading-line" /><div className="skeleton loading-block" /></div></AppShell>;
@@ -130,10 +139,10 @@ export default function HomePage() {
 
       {showForm && <section className="create-panel create-panel-large anim-fade-in" aria-label="新建项目">
         <div className="section-heading"><div><h2>新建内容项目</h2><p>可从视频链接采集，也可直接导入已经确认的成稿。</p></div><button className="icon-button" onClick={() => setShowForm(false)} aria-label="关闭新建项目">×</button></div>
-        <div className="create-input-mode" role="group" aria-label="文案来源"><button type="button" className={inputMode === 'link' ? 'is-active' : ''} disabled={creating} onClick={() => setInputMode('link')}>从链接采集并改写</button><button type="button" className={inputMode === 'ready_script' ? 'is-active' : ''} disabled={creating} onClick={() => setInputMode('ready_script')}>已有成稿，直接制作</button></div>
+        <div className="create-input-mode" role="group" aria-label="文案来源"><button type="button" className={inputMode === 'link' ? 'is-active' : ''} disabled={creating} onClick={() => setInputMode('link')}>从链接采集并改写</button><button type="button" className={inputMode === 'ready_script' ? 'is-active' : ''} disabled={creating} onClick={() => setInputMode('ready_script')}>已有成稿，直接制作</button><button type="button" className={inputMode === 'local_media' ? 'is-active' : ''} disabled={creating} onClick={() => setInputMode('local_media')}>上传本地视频／音频</button></div>
         <ProductionSetup templateId={templateId} onTemplate={setTemplateId} visualMode={visualMode} onVisualMode={setVisualMode} ttsSource={ttsSource} onTtsSource={setTtsSource} inputMode={inputMode} disabled={creating}/>
-        {inputMode === 'link' ? <div className="create-row"><input ref={inputRef} className="url-input" placeholder="粘贴抖音或视频号分享链接" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === "Enter" && createTask()} /><button className="primary-action" onClick={createTask} disabled={creating || !url.trim()}>{creating ? "创建中…" : "开始处理"}</button><button className="secondary-action" onClick={() => { setShowForm(false); setUrl(""); }}>取消</button></div> : <div className="ready-script-entry"><label>项目标题（可选）<input value={scriptTitle} maxLength={80} onChange={e => setScriptTitle(e.target.value)} placeholder="用于工作台识别任务" /></label><label>已确认的完整口播文案<textarea value={readyScript} maxLength={30000} onChange={e => setReadyScript(e.target.value)} placeholder="粘贴已改写、无需再次二创的最终文案；保留自然分段和标点" /></label><small>{readyScript.trim().length} / 30000 字符。系统将原样保存此稿，跳过采集、逐字稿、清洗和改写。</small><div className="create-row"><button className="primary-action" onClick={createTask} disabled={creating || readyScript.trim().length < 20}>{creating ? '创建中…' : '导入成稿并开始制作'}</button><button className="secondary-action" onClick={() => setShowForm(false)}>取消</button></div></div>}
-        <p className="form-hint">{inputMode === 'link' ? '支持单条链接；多条内容可到视频采集工作台批量创建。' : '导入成稿不会调用二创模型；配音、画面和成片沿用所选内容类型的模板。'}国学和健康类默认配乐可在配音步骤调整。</p>
+        {inputMode === 'local_media' ? <div className="ready-script-entry"><label>项目标题（可选）<input disabled={creating} value={scriptTitle} maxLength={80} onChange={e => setScriptTitle(e.target.value)} /></label><label>本地视频／音频<input type="file" accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.mp3,.wav,.m4a,.aac,.flac,.ogg" disabled={creating} onChange={e => { setLocalMedia(e.target.files?.[0] || null); setUploadProgress(''); }} /></label><small>上传后自动提取音轨与逐字稿，再继续清洗和二创。文件上限500MB，实际上传大小受存储限额约束。</small>{uploadProgress && <p role="status">{uploadProgress}</p>}<div className="create-row"><button className="primary-action" disabled={creating || !localMedia} onClick={createTask}>{creating ? '正在上传与创建…' : '上传并提取文案'}</button><button className="secondary-action" disabled={creating} onClick={() => setShowForm(false)}>取消</button></div></div> : inputMode === 'link' ? <div className="create-row"><input ref={inputRef} className="url-input" placeholder="粘贴抖音或视频号分享链接" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === "Enter" && createTask()} /><button className="primary-action" onClick={createTask} disabled={creating || !url.trim()}>{creating ? "创建中…" : "开始处理"}</button><button className="secondary-action" onClick={() => { setShowForm(false); setUrl(""); }}>取消</button></div> : <div className="ready-script-entry"><label>项目标题（可选）<input value={scriptTitle} maxLength={80} onChange={e => setScriptTitle(e.target.value)} placeholder="用于工作台识别任务" /></label><label>已确认的完整口播文案<textarea value={readyScript} maxLength={30000} onChange={e => setReadyScript(e.target.value)} placeholder="粘贴已改写、无需再次二创的最终文案；保留自然分段和标点" /></label><small>{readyScript.trim().length} / 30000 字符。系统将原样保存此稿，跳过采集、逐字稿、清洗和改写。</small><div className="create-row"><button className="primary-action" onClick={createTask} disabled={creating || readyScript.trim().length < 20}>{creating ? '创建中…' : '导入成稿并开始制作'}</button><button className="secondary-action" onClick={() => setShowForm(false)}>取消</button></div></div>}
+        <p className="form-hint">{inputMode === 'local_media' ? '上传期间请保持页面打开；完成后可在任务页查看逐字稿及二创结果。' : inputMode === 'link' ? '支持单条链接；多条内容可到视频采集工作台批量创建。' : '导入成稿不会调用二创模型；配音、画面和成片沿用所选内容类型的模板。'}国学和健康类默认配乐可在配音步骤调整。</p>
       </section>}
 
       {msg && <div className={`notice ${msg.ok ? "notice-success" : "notice-error"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</div>}

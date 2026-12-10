@@ -2,6 +2,10 @@
 
 ## 当前交接点
 
+- **2026-12-10 本地媒体新建入口**　新建任务新增上传本地视频／音频，上传及登记完成后排队进入逐字稿、清洗和二创。复用现有上传授权及存储限额预处理。类型与生产契约检查通过，待提交部署。
+
+- **2026-12-09 成稿重开旧稿覆盖已修复**　24c4aea及回归d553b9b已推送，5项成稿测试通过。Worker13:16:47重载PID28104并继续领取任务。导入成稿重跑优先使用本次确认final_text，不再回读创建时旧稿。真实用户修改后确认链路待验收，当前连接未查到前两历史任务，未代为重跑。
+
 - **2026-12-09 返回修改文稿已发布**　80b01da已推送，Vercel success，生产页200并检出reopen_confirmed_rewrite入口。0048接口实测存在且所有权拒绝校验生效。Web类型检查通过，真实已完成任务重开操作未代用户执行。
 
 - **2026-11-30 二次发布配音继承迁移**　用户确认0047已执行。当前8d30bc02已只读核验tts_source=external、tts等待上传。数据库直连仍OperationalError，函数定义未独立读取核验，后续新建二次任务时验收继承结果。无需Web部署。
@@ -75,6 +79,11 @@ Next.js 工作台和轻量 API 在 Vercel，Supabase 管理账号、任务、阶
 - 历史资料　[架构初查](ARCHITECTURE.md)、[旧交接单](HANDOFF_TO_CODEX_2026-11-10.md)、[项目历史检查点](../PROGRESS.md)、[历史部署手册](DEPLOYMENT_RUNBOOK.md)。其中的域名、提交号、环境状态和待办要按本页的最新记录复核。
 
 ## 最近变更与接手位置
+
+### 2026-12-10 · 新建任务本地媒体入口 · 进行中
+
+- 在configuring阶段上传并登记本地视频/音频，成功后配置模板并排队，沿用ingest→transcribe→clean→rewrite。上传失败取消未启动任务，避免空链接被Worker提前领取。
+- 修改web/app/page.tsx、ProductionSetup.tsx、IngestDetail.tsx，新增uploadLocalTaskMedia.ts复用prepareMediaUpload及manual-upload API。失败时保留所选文件；本地任务在采集失败页可再次上传。TypeScript及production_contracts通过。无迁移、Worker代码变更，无真实用户音视频上传验收。
 
 ### 2026-12-09 · 成稿重开后旧稿覆盖 · 修复中
 
